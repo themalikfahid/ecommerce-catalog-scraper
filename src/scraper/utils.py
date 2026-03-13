@@ -1,5 +1,6 @@
 import re
 import time
+from urllib.parse import urljoin
 
 import requests
 
@@ -22,13 +23,13 @@ def safe_get(url, retries=3, delay=1):
 
 
 def resolve_url(base, href):
-    """Resolve a URL path by combining base and href."""
+    """
+    Resolve a relative or root-relative URL against a base URL.
+    Uses urllib.parse.urljoin for correct handling of all URL forms.
+    """
     if not href:
-        return href
-    if href.startswith("http"):
-        return href
-    # Simple concatenation — may produce incorrect results for root-relative hrefs
-    return base.rstrip("/") + "/" + href.lstrip("/")
+        return ""
+    return urljoin(base, href)
 
 
 def clean_text(text):
