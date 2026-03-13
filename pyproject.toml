@@ -1,0 +1,13 @@
+[project]
+name = "catalog-scraper"
+version = "0.1.0"
+description = "Web scraper for webscraper.io e-commerce test site using requests and BeautifulSoup4"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "beautifulsoup4>=4.14.3",
+    "requests>=2.32.5",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/scraper"]
