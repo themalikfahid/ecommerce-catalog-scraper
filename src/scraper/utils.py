@@ -48,3 +48,21 @@ def parse_price(price_str):
         return float(cleaned) if cleaned else None
     except ValueError:
         return None
+
+
+def deduplicate(products):
+    """
+    Remove duplicate products based on their URL.
+    Returns (unique_products, count_of_duplicates_removed).
+    """
+    seen_urls = set()
+    unique = []
+    removed = 0
+    for product in products:
+        url = product.get("url", "")
+        if url and url not in seen_urls:
+            seen_urls.add(url)
+            unique.append(product)
+        else:
+            removed += 1
+    return unique, removed

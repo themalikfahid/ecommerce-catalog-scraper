@@ -1,6 +1,7 @@
 from scraper.crawler import crawl_subcategory, get_categories
 from scraper.exporters import export_category_summary, export_products
 from scraper.parsers import parse_product_detail
+from scraper.utils import deduplicate
 
 DATA_DIR = "data"
 PRODUCTS_CSV = f"{DATA_DIR}/products.csv"
@@ -43,10 +44,16 @@ def main():
 
     print(f"\nScraped {len(products)} products successfully.")
 
-    # Step 4 — Export data (deduplication added in fix/deduplication)
-    print("\nStep 4: Exporting data...")
+    # Step 4 — Deduplicate by URL
+    print("\nStep 4: Deduplicating...")
+    products, duplicates_removed = deduplicate(products)
+    print(f"  Duplicates removed : {duplicates_removed}")
+    print(f"  Unique products    : {len(products)}")
+
+    # Step 5 — Export data
+    print("\nStep 5: Exporting data...")
     export_products(products, PRODUCTS_CSV)
-    export_category_summary(products, 0, SUMMARY_CSV)
+    export_category_summary(products, duplicates_removed, SUMMARY_CSV)
 
     print("\n=== Done ===")
 
