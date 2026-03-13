@@ -7,6 +7,15 @@ def parse_product_detail(product_ref):
     """
     Fetch a product detail page and extract all required fields.
     Returns a dict with product data, or None if the page fails to load.
+
+    Actual HTML structure on this site:
+      Title      : <h4 class="title card-title">
+      Price      : <span itemprop="price"> inside <h4 class="price ...">
+      Description: <p class="description card-text">
+      Reviews    : <span itemprop="reviewCount"> inside <p class="review-count">
+      Stars      : <span class="ws-icon ws-icon-star">
+      Spec label : <label class="memory"> + active <button class="btn swatch ...active">
+      Image      : <img class="image img-fluid img-responsive">
     """
     url = product_ref["url"]
     response = safe_get(url)
@@ -21,19 +30,14 @@ def parse_product_detail(product_ref):
     title_tag = soup.find("h4", class_="card-title")
     if not title_tag:
         title_tag = soup.find("a", class_="title")
-    if not title_tag:
-        title_tag = soup.find("h4")
     if title_tag:
         title = clean_text(title_tag.get_text())
 
-    # --- Price ---
-    price_str = ""
-    price_tag = soup.find("h4", class_="price")
-    if not price_tag:
-        price_tag = soup.find(class_="price")
-    if price_tag:
-        price_str = clean_text(price_tag.get_text())
-    price = parse_price(price_str)
+    # --- Price (from <span itemprop="price">) ---
+    price = None
+    price_span = soup.find("span", itemprop="price")
+    if price_span:
+        price = parse_price(clean_text(price_span.get_text()))
 
     # --- Description ---
     description = ""
@@ -43,28 +47,32 @@ def parse_product_detail(product_ref):
     if desc_tag:
         description = clean_text(desc_tag.get_text())
 
-    # --- Reviews and Rating ---
+    # --- Review count and star rating ---
     review_count = ""
     rating = ""
-    ratings_div = soup.find("div", class_="ratings")
-    if ratings_div:
-        review_p = ratings_div.find("p", class_="pull-right")
-        if review_p:
-            review_count = clean_text(review_p.get_text())
-        stars = ratings_div.find_all("span", class_="glyphicon-star")
-        rating = str(len(stars)) if stars else ""
+    review_span = soup.find("span", itemprop="reviewCount")
+    if review_span:
+        review_count = clean_text(review_span.get_text())
+    stars = soup.find_all("span", class_="ws-icon-star")
+    if stars:
+        rating = str(len(stars))
 
     # --- Image URL ---
     image_url = ""
     img_tag = soup.find("img", class_="img-responsive")
+    if not img_tag:
+        img_tag = soup.find("img", class_="img-fluid")
     if img_tag:
         image_url = resolve_url(url, img_tag.get("src", ""))
 
-    # --- Extra spec (table or list on detail page) ---
+    # --- Spec: label (e.g. "HDD:") + the active swatch value ---
     spec = ""
-    spec_table = soup.find("table", class_="table")
-    if spec_table:
-        spec = clean_text(spec_table.get_text())
+    spec_label = soup.find("label", class_="memory")
+    active_swatch = soup.find("button", class_="active")
+    if spec_label and active_swatch:
+        spec = clean_text(spec_label.get_text()) + " " + clean_text(active_swatch.get_text())
+    elif spec_label:
+        spec = clean_text(spec_label.get_text())
 
     return {
         "category": product_ref["category"],
@@ -79,3 +87,4 @@ def parse_product_detail(product_ref):
         "spec": spec,
         "page": product_ref["page"],
     }
+

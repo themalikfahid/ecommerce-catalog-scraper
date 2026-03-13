@@ -5,7 +5,11 @@ from .utils import BASE_URL, clean_text, resolve_url, safe_get
 
 def get_categories(base_url=BASE_URL):
     """
-    Scrape the main page sidebar to discover all categories and subcategories.
+    Scrape the site to discover all categories and subcategories.
+    Strategy:
+      1. Fetch the home page and collect category links (class="category-link").
+      2. Visit each category page and collect subcategory links
+         (class="subcategory-link") from the expanded sidebar.
     Returns a list of dicts: {category, subcategory, url}.
     """
     response = safe_get(base_url)
@@ -16,37 +20,43 @@ def get_categories(base_url=BASE_URL):
     soup = BeautifulSoup(response.text, "html.parser")
     categories = []
 
-    # The sidebar navigation is rendered as <ul class="nav">
-    nav = soup.find("ul", class_="nav")
+    # Sidebar menu: <ul id="side-menu"> or <ul class="nav flex-column">
+    nav = soup.find("ul", id="side-menu")
     if not nav:
-        print("Navigation not found on main page.")
+        nav = soup.find("ul", class_="flex-column")
+    if not nav:
+        print("Sidebar navigation not found.")
         return []
 
-    for cat_li in nav.find_all("li", recursive=False):
-        cat_link = cat_li.find("a", recursive=False)
-        if not cat_link:
-            continue
-
-        cat_name = clean_text(cat_link.get_text())
+    # Each top-level category has class="category-link"
+    category_links = nav.find_all("a", class_="category-link")
+    for cat_link in category_links:
+        cat_name = clean_text(cat_link.find("span").get_text() if cat_link.find("span") else cat_link.get_text())
         cat_url = resolve_url(base_url, cat_link.get("href", ""))
 
-        # Subcategories are in a nested <ul> inside the category <li>
-        sub_ul = cat_li.find("ul")
-        if sub_ul:
-            for sub_li in sub_ul.find_all("li"):
-                sub_link = sub_li.find("a")
-                if sub_link:
-                    sub_name = clean_text(sub_link.get_text())
-                    sub_url = resolve_url(base_url, sub_link.get("href", ""))
-                    categories.append(
-                        {
-                            "category": cat_name,
-                            "subcategory": sub_name,
-                            "url": sub_url,
-                        }
-                    )
+        # Visit the category page to discover subcategories
+        cat_response = safe_get(cat_url)
+        if not cat_response:
+            continue
+
+        cat_soup = BeautifulSoup(cat_response.text, "html.parser")
+        sub_links = cat_soup.find_all("a", class_="subcategory-link")
+
+        if sub_links:
+            for sub_link in sub_links:
+                sub_name = clean_text(
+                    sub_link.find("span").get_text() if sub_link.find("span") else sub_link.get_text()
+                )
+                sub_url = resolve_url(base_url, sub_link.get("href", ""))
+                categories.append(
+                    {
+                        "category": cat_name,
+                        "subcategory": sub_name,
+                        "url": sub_url,
+                    }
+                )
         else:
-            # No subcategories — treat the category page itself as one entry
+            # No subcategories — use the category page itself
             categories.append(
                 {
                     "category": cat_name,
@@ -70,11 +80,10 @@ def get_product_links(soup, page_url):
 
 def get_next_page_url(soup, current_url):
     """Return the URL of the next pagination page, or None if there isn't one."""
-    next_li = soup.find("li", class_="next")
-    if next_li:
-        next_a = next_li.find("a")
-        if next_a and next_a.get("href"):
-            return resolve_url(current_url, next_a.get("href"))
+    # The next-page link has rel="next" attribute
+    next_a = soup.find("a", rel="next")
+    if next_a and next_a.get("href"):
+        return resolve_url(current_url, next_a.get("href"))
     return None
 
 
@@ -113,3 +122,4 @@ def crawl_subcategory(cat_info):
         page_num += 1
 
     return all_product_refs
+
